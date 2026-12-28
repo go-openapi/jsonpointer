@@ -139,11 +139,16 @@ func collectGoFields(tpe reflect.Type) []fieldEntry {
 	type queued struct {
 		typ   reflect.Type
 		index []int
+		// path holds the embedded types already walked to reach typ, so a
+		// pointer-embedding cycle terminates. It is per path, not global:
+		// the same type embedded through two parents at the same depth is
+		// ambiguous and encoding/json drops its fields, which only happens
+		// if both walks contribute candidates for dominantFields to reject.
+		path []reflect.Type
 	}
 
 	current := []queued{}
-	next := []queued{{typ: tpe}}
-	visited := map[reflect.Type]bool{tpe: true}
+	next := []queued{{typ: tpe, path: []reflect.Type{tpe}}}
 
 	var (
 		candidates []fieldEntry
@@ -187,15 +192,24 @@ func collectGoFields(tpe reflect.Type) []fieldEntry {
 				}
 
 				if sf.Anonymous && ft.Kind() == reflect.Struct && !tagged {
-					if visited[ft] {
+					cycle := false
+					for _, seen := range q.path {
+						if seen == ft {
+							cycle = true
+							break
+						}
+					}
+					if cycle {
 						continue
 					}
-					visited[ft] = true
 
 					index := make([]int, len(q.index)+1)
 					copy(index, q.index)
 					index[len(q.index)] = i
-					next = append(next, queued{typ: ft, index: index})
+					path := make([]reflect.Type, len(q.path)+1)
+					copy(path, q.path)
+					path[len(q.path)] = ft
+					next = append(next, queued{typ: ft, index: index, path: path})
 
 					continue
 				}
