@@ -1324,7 +1324,7 @@ func TestSetIntermediateErrors(t *testing.T) {
 }
 
 // EmbeddedPointerBase is embedded by value and by pointer in the test documents below. It must be
-// exported: buildnameIndex skips unexported embedded fields before it ever looks at their type.
+// exported: the default name provider skips unexported embedded fields.
 type EmbeddedPointerBase struct {
 	ID string `json:"id"`
 }

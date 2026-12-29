@@ -130,8 +130,7 @@ type EmbeddedBase struct {
 	ID string `json:"id"`
 }
 
-// WithEmbeddedPointer embeds a pointer to a struct, the shape that used to panic in
-// buildnameIndex with "reflect: NumField of non-struct type *jsonname.EmbeddedBase".
+// WithEmbeddedPointer embeds a pointer to a struct: its fields are promoted like those of an embedded struct.
 type WithEmbeddedPointer struct {
 	*EmbeddedBase
 
@@ -255,5 +254,31 @@ func TestNameProviderEmbeddingCycles(t *testing.T) {
 		provider := NewNameProvider()
 
 		assert.ElementsMatch(t, []string{"name"}, provider.GetJSONNames(SelfEmbedded{}))
+	})
+}
+
+type unexportedBase struct {
+	ID string `json:"id"`
+}
+
+func TestNameProviderIgnoredFields(t *testing.T) {
+	t.Run("should ignore a json name of dash, with or without options", func(t *testing.T) {
+		type document struct {
+			A string `json:"-"`
+			B string `json:"-,"` //nolint:staticcheck // deliberate: encoding/json names this field "-"
+			C string `json:"c"`
+		}
+
+		assert.Equal(t, []string{"c"}, NewNameProvider().GetJSONNames(document{}))
+	})
+
+	t.Run("should ignore an unexported embedded struct", func(t *testing.T) {
+		type document struct {
+			unexportedBase
+
+			C string `json:"c"`
+		}
+
+		assert.Equal(t, []string{"c"}, NewNameProvider().GetJSONNames(document{}))
 	})
 }
