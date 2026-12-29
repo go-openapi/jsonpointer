@@ -406,3 +406,37 @@ func TestGoNameProviderEmbeddingCycle(t *testing.T) {
 	sort.Strings(names)
 	assert.Equal(t, []string{"left", "right"}, names)
 }
+
+type testAltSharedLeft struct {
+	X int `json:"left"`
+}
+
+type testAltSharedRight struct {
+	X int `json:"right"`
+}
+
+type testAltSharedName struct {
+	testAltSharedLeft
+	testAltSharedRight
+}
+
+type testAltSharedNameShadowed struct {
+	testAltSharedName
+
+	X int `json:"outer"`
+}
+
+func TestGoNameProviderSharedGoName(t *testing.T) {
+	// repeat with new providers: the result must not depend on the iteration order over a map
+	for range 50 {
+		provider := NewGoNameProvider()
+
+		nm, ok := provider.GetJSONName(testAltSharedName{}, "X")
+		require.True(t, ok)
+		require.Equal(t, "left", nm, "expected the first field declared")
+
+		nm, ok = provider.GetJSONName(testAltSharedNameShadowed{}, "X")
+		require.True(t, ok)
+		require.Equal(t, "outer", nm, "expected the shallowest field")
+	}
+}
