@@ -222,3 +222,38 @@ func TestNameProviderNonStructSubjects(t *testing.T) {
 		})
 	}
 }
+
+// CyclicLeft and CyclicRight embed each other through pointers.
+type CyclicLeft struct {
+	*CyclicRight
+
+	Left string `json:"left"`
+}
+
+type CyclicRight struct {
+	*CyclicLeft
+
+	Right string `json:"right"`
+}
+
+// SelfEmbedded embeds a pointer to itself.
+type SelfEmbedded struct {
+	*SelfEmbedded
+
+	Name string `json:"name"`
+}
+
+func TestNameProviderEmbeddingCycles(t *testing.T) {
+	t.Run("should index structs that embed each other", func(t *testing.T) {
+		provider := NewNameProvider()
+
+		assert.ElementsMatch(t, []string{"left", "right"}, provider.GetJSONNames(CyclicLeft{}))
+		assert.ElementsMatch(t, []string{"left", "right"}, provider.GetJSONNames(CyclicRight{}))
+	})
+
+	t.Run("should index a struct that embeds itself", func(t *testing.T) {
+		provider := NewNameProvider()
+
+		assert.ElementsMatch(t, []string{"name"}, provider.GetJSONNames(SelfEmbedded{}))
+	})
+}

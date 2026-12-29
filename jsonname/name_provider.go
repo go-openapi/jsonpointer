@@ -5,6 +5,7 @@ package jsonname
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -38,7 +39,13 @@ func NewNameProvider() *NameProvider {
 	}
 }
 
-func buildnameIndex(tpe reflect.Type, idx, reverseIdx map[string]string) {
+// buildnameIndex adds the tagged fields of tpe to idx and reverseIdx, including those promoted by embedded structs.
+//
+// The path argument holds the embedding types walked to reach tpe.
+// A type already on that path is skipped, so that structs embedding each other through pointers do not recurse forever.
+func buildnameIndex(tpe reflect.Type, idx, reverseIdx map[string]string, path ...reflect.Type) {
+	path = append(path, tpe)
+
 	for targetDes := range tpe.Fields() {
 
 		if targetDes.PkgPath != "" { // unexported
@@ -49,8 +56,8 @@ func buildnameIndex(tpe reflect.Type, idx, reverseIdx map[string]string) {
 			// An embedded field is not necessarily a struct: it may be a pointer to a struct, or a named
 			// non-struct type (e.g. an embedded named slice or map). Only struct shapes carry promoted
 			// fields worth indexing; anything else contributes no json name and must not be walked.
-			if embedded := structTypeOf(targetDes.Type); embedded != nil {
-				buildnameIndex(embedded, idx, reverseIdx)
+			if embedded := structTypeOf(targetDes.Type); embedded != nil && !slices.Contains(path, embedded) {
+				buildnameIndex(embedded, idx, reverseIdx, path...)
 			}
 
 			continue
