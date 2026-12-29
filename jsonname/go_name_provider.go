@@ -4,7 +4,9 @@
 package jsonname
 
 import (
+	"cmp"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -58,6 +60,9 @@ func (n *GoNameProvider) GetJSONNames(subject any) []string {
 }
 
 // GetJSONName gets the json name for a go property name.
+//
+// When several fields share this go name, it returns the json name of the shallowest one, then of the first one
+// declared.
 func (n *GoNameProvider) GetJSONName(subject any, name string) (string, bool) {
 	tpe := typeOfSubject(subject)
 
@@ -93,6 +98,18 @@ func (n *GoNameProvider) GetGoNameForType(tpe reflect.Type, name string) (string
 	return nme, ok
 }
 
+// GetFieldIndexForType gets the index path of the field for a given type for a json property name.
+//
+// The path follows the conventions of [reflect.Value.FieldByIndex]. Callers must not modify it.
+func (n *GoNameProvider) GetFieldIndexForType(tpe reflect.Type, name string) ([]int, bool) {
+	n.lock.Lock()
+	defer n.lock.Unlock()
+
+	index, ok := n.nameIndexFor(tpe).indexes[name]
+
+	return index, ok
+}
+
 func (n *GoNameProvider) nameIndexFor(tpe reflect.Type) nameIndex {
 	if names, ok := n.index[tpe]; ok {
 		return names
@@ -117,14 +134,25 @@ type fieldEntry struct {
 func buildGoNameIndex(tpe reflect.Type) nameIndex {
 	fields := collectGoFields(tpe)
 
-	idx := make(map[string]string, len(fields))
-	reverseIdx := make(map[string]string, len(fields))
+	// Several fields may share a go name, under different json names.
+	// The go name maps to the shallowest one, then to the first one declared.
+	slices.SortFunc(fields, func(a, b fieldEntry) int {
+		return cmp.Or(
+			cmp.Compare(len(a.index), len(b.index)),
+			slices.Compare(a.index, b.index),
+		)
+	})
+
+	names := makeNameIndex(len(fields))
 	for _, f := range fields {
-		idx[f.jsonName] = f.goName
-		reverseIdx[f.goName] = f.jsonName
+		names.jsonNames[f.jsonName] = f.goName
+		names.indexes[f.jsonName] = f.index
+		if _, exists := names.goNames[f.goName]; !exists {
+			names.goNames[f.goName] = f.jsonName
+		}
 	}
 
-	return nameIndex{jsonNames: idx, goNames: reverseIdx}
+	return names
 }
 
 // collectGoFields walks tpe breadth-first along anonymous struct fields,

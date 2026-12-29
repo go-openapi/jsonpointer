@@ -27,8 +27,17 @@ type NameProvider struct {
 }
 
 type nameIndex struct {
-	jsonNames map[string]string
-	goNames   map[string]string
+	jsonNames map[string]string // json name to go name
+	goNames   map[string]string // go name to json name
+	indexes   map[string][]int  // json name to field index path
+}
+
+func makeNameIndex(size int) nameIndex {
+	return nameIndex{
+		jsonNames: make(map[string]string, size),
+		goNames:   make(map[string]string, size),
+		indexes:   make(map[string][]int, size),
+	}
 }
 
 // NewNameProvider creates a new name provider.
@@ -39,15 +48,15 @@ func NewNameProvider() *NameProvider {
 	}
 }
 
-// buildnameIndex adds the tagged fields of tpe to idx and reverseIdx, including those promoted by embedded structs.
+// buildnameIndex adds the tagged fields of tpe to names, including those promoted by embedded structs.
 //
+// The parent argument holds the index path from the root type to tpe.
 // The path argument holds the embedding types walked to reach tpe.
 // A type already on that path is skipped, so that structs embedding each other through pointers do not recurse forever.
-func buildnameIndex(tpe reflect.Type, idx, reverseIdx map[string]string, path ...reflect.Type) {
+func buildnameIndex(tpe reflect.Type, names nameIndex, parent []int, path ...reflect.Type) {
 	path = append(path, tpe)
 
 	for targetDes := range tpe.Fields() {
-
 		if targetDes.PkgPath != "" { // unexported
 			continue
 		}
@@ -57,7 +66,7 @@ func buildnameIndex(tpe reflect.Type, idx, reverseIdx map[string]string, path ..
 			// non-struct type (e.g. an embedded named slice or map). Only struct shapes carry promoted
 			// fields worth indexing; anything else contributes no json name and must not be walked.
 			if embedded := structTypeOf(targetDes.Type); embedded != nil && !slices.Contains(path, embedded) {
-				buildnameIndex(embedded, idx, reverseIdx, path...)
+				buildnameIndex(embedded, names, slices.Concat(parent, targetDes.Index), path...)
 			}
 
 			continue
@@ -78,8 +87,9 @@ func buildnameIndex(tpe reflect.Type, idx, reverseIdx map[string]string, path ..
 				nm = targetDes.Name
 			}
 
-			idx[nm] = targetDes.Name
-			reverseIdx[targetDes.Name] = nm
+			names.jsonNames[nm] = targetDes.Name
+			names.goNames[targetDes.Name] = nm
+			names.indexes[nm] = slices.Concat(parent, targetDes.Index)
 		}
 	}
 }
@@ -88,14 +98,13 @@ func newNameIndex(tpe reflect.Type) nameIndex {
 	tpe = structTypeOf(tpe)
 	if tpe == nil {
 		// only struct shapes carry json names: anything else indexes to nothing.
-		return nameIndex{jsonNames: map[string]string{}, goNames: map[string]string{}}
+		return makeNameIndex(0)
 	}
 
-	idx := make(map[string]string, tpe.NumField())
-	reverseIdx := make(map[string]string, tpe.NumField())
+	names := makeNameIndex(tpe.NumField())
+	buildnameIndex(tpe, names, nil)
 
-	buildnameIndex(tpe, idx, reverseIdx)
-	return nameIndex{jsonNames: idx, goNames: reverseIdx}
+	return names
 }
 
 // structTypeOf reduces tpe to the struct type it designates, dereferencing a pointer type.
@@ -182,6 +191,22 @@ func (n *NameProvider) GetGoNameForType(tpe reflect.Type, name string) (string, 
 	}
 	nme, ok := names.jsonNames[name]
 	return nme, ok
+}
+
+// GetFieldIndexForType gets the index path of the field for a given type for a json property name.
+//
+// The path follows the conventions of [reflect.Value.FieldByIndex]. Callers must not modify it.
+func (n *NameProvider) GetFieldIndexForType(tpe reflect.Type, name string) ([]int, bool) {
+	n.lock.Lock()
+	defer n.lock.Unlock()
+
+	names, ok := n.index[tpe]
+	if !ok {
+		names = n.makeNameIndex(tpe)
+	}
+	index, ok := names.indexes[name]
+
+	return index, ok
 }
 
 func (n *NameProvider) makeNameIndex(tpe reflect.Type) nameIndex {
