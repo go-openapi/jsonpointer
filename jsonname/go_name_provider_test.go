@@ -316,3 +316,93 @@ func TestGoNameProvider_EmbeddedPromotion(t *testing.T) {
 		}
 	})
 }
+
+// The same type embedded through two parents at the same depth is ambiguous:
+// encoding/json drops its fields, so the provider must not report them either.
+type testAltAmbiguousLeaf struct {
+	X int
+	Y int `json:"y"`
+}
+
+type testAltAmbiguousLeft struct {
+	testAltAmbiguousLeaf
+}
+
+type testAltAmbiguousRight struct {
+	testAltAmbiguousLeaf
+}
+
+type testAltAmbiguous struct {
+	testAltAmbiguousLeft
+	testAltAmbiguousRight
+
+	Z int `json:"z"`
+}
+
+func TestGoNameProviderAmbiguousEmbedding(t *testing.T) {
+	provider := NewGoNameProvider()
+	obj := testAltAmbiguous{}
+
+	// encoding/json marshals only z: X and y are ambiguous and dropped.
+	out, err := json.Marshal(obj)
+	require.NoError(t, err)
+	assert.Equal(t, `{"z":0}`, string(out))
+
+	_, ok := provider.GetGoName(obj, "X")
+	assert.False(t, ok)
+	_, ok = provider.GetGoName(obj, "y")
+	assert.False(t, ok)
+
+	names := provider.GetJSONNames(obj)
+	sort.Strings(names)
+	assert.Equal(t, []string{"z"}, names)
+}
+
+type testAltNestedLeaf struct {
+	testAltAmbiguousLeaf
+}
+
+type testAltNestedLeft struct {
+	testAltNestedLeaf
+}
+
+type testAltNestedRight struct {
+	testAltNestedLeaf
+}
+
+type testAltNestedDiamond struct {
+	testAltNestedLeft
+	testAltNestedRight
+}
+
+// encoding/json does not propagate the duplicate count of testAltNestedLeaf to the types it embeds,
+// so it keeps X and y.
+func TestGoNameProviderNestedDiamond(t *testing.T) {
+	obj := testAltNestedDiamond{}
+
+	out, err := json.Marshal(obj)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"X":0,"y":0}`, string(out))
+
+	names := NewGoNameProvider().GetJSONNames(obj)
+	sort.Strings(names)
+	assert.Equal(t, []string{"X", "y"}, names)
+}
+
+type testAltCycleLeft struct {
+	*testAltCycleRight
+
+	Left int `json:"left"`
+}
+
+type testAltCycleRight struct {
+	*testAltCycleLeft
+
+	Right int `json:"right"`
+}
+
+func TestGoNameProviderEmbeddingCycle(t *testing.T) {
+	names := NewGoNameProvider().GetJSONNames(testAltCycleLeft{})
+	sort.Strings(names)
+	assert.Equal(t, []string{"left", "right"}, names)
+}

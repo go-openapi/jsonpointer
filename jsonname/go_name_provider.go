@@ -143,12 +143,13 @@ func collectGoFields(tpe reflect.Type) []fieldEntry {
 
 	current := []queued{}
 	next := []queued{{typ: tpe}}
-	visited := map[reflect.Type]bool{tpe: true}
+	visited := map[reflect.Type]bool{} // types walked at an earlier level
 
 	var (
 		candidates []fieldEntry
-		count      = map[string]int{}
-		nextCount  = map[string]int{}
+		// how many times each type is embedded at the current level and at the next one
+		count     = map[reflect.Type]int{}
+		nextCount = map[reflect.Type]int{}
 	)
 
 	for len(next) > 0 {
@@ -159,6 +160,11 @@ func collectGoFields(tpe reflect.Type) []fieldEntry {
 		}
 
 		for _, q := range current {
+			if visited[q.typ] {
+				continue
+			}
+			visited[q.typ] = true
+
 			for i := range q.typ.NumField() {
 				sf := q.typ.Field(i)
 
@@ -187,10 +193,10 @@ func collectGoFields(tpe reflect.Type) []fieldEntry {
 				}
 
 				if sf.Anonymous && ft.Kind() == reflect.Struct && !tagged {
-					if visited[ft] {
-						continue
+					nextCount[ft]++
+					if nextCount[ft] > 1 {
+						continue // already queued: count records the duplicate
 					}
-					visited[ft] = true
 
 					index := make([]int, len(q.index)+1)
 					copy(index, q.index)
@@ -209,13 +215,18 @@ func collectGoFields(tpe reflect.Type) []fieldEntry {
 				copy(index, q.index)
 				index[len(q.index)] = i
 
-				candidates = append(candidates, fieldEntry{
+				candidate := fieldEntry{
 					goName:   sf.Name,
 					jsonName: name,
 					index:    index,
 					tagged:   tagged,
-				})
-				nextCount[name]++
+				}
+				candidates = append(candidates, candidate)
+				if count[q.typ] > 1 {
+					// q.typ is embedded several times at this level: add a second candidate, so that
+					// dominantFields drops the field as ambiguous.
+					candidates = append(candidates, candidate)
+				}
 			}
 		}
 	}
