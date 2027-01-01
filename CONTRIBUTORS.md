@@ -4,15 +4,16 @@
 
 | Total Contributors | Total Contributions |
 | --- | --- |
-| 14  | 145  |
+| 15  | 152  |
 
 | Username | All Time Contribution Count | All Commits |
 | --- | --- | --- |
-| @fredbi | 95 | <https://github.com/go-openapi/jsonpointer/commits?author=fredbi> |
+| @fredbi | 100 | <https://github.com/go-openapi/jsonpointer/commits?author=fredbi> |
 | @casualjim | 33 | <https://github.com/go-openapi/jsonpointer/commits?author=casualjim> |
 | @magodo | 3 | <https://github.com/go-openapi/jsonpointer/commits?author=magodo> |
 | @youyuanwu | 3 | <https://github.com/go-openapi/jsonpointer/commits?author=youyuanwu> |
 | @alexandear | 2 | <https://github.com/go-openapi/jsonpointer/commits?author=alexandear> |
+| @baimocn | 2 | <https://github.com/go-openapi/jsonpointer/commits?author=baimocn> |
 | @myk-dol | 1 | <https://github.com/go-openapi/jsonpointer/commits?author=myk-dol> |
 | @testwill | 1 | <https://github.com/go-openapi/jsonpointer/commits?author=testwill> |
 | @olivierlemasle | 1 | <https://github.com/go-openapi/jsonpointer/commits?author=olivierlemasle> |
